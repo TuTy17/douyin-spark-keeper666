@@ -1,6 +1,8 @@
 # 本地运行数据：含登录态 Cookie、好友名单、日志、截图 —— 严禁上传
 windows-app/data/
 windows-app/.venv/
+windows-app.zip
+*.zip
 
 # Python
 __pycache__/

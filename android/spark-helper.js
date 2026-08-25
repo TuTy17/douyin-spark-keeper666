@@ -2,6 +2,7 @@
 
 /**
  * 火花守护者 · 安卓版（基于 AutoX.js 无障碍服务）
+ * 多账号版：利用抖音 APP 内置的「切换账号」自动切换后分别续火花
  * 使用方法见同目录《使用说明.md》
  */
 
@@ -11,10 +12,10 @@ ui.layout(
     '    <horizontal gravity="center" marginBottom="8">' +
     '      <text text="🔥 火花守护者" textSize="22sp" textStyle="bold"/>' +
     '    </horizontal>' +
-    '    <text text="好友昵称（每行一个，需与抖音消息列表显示一致）" textSize="13sp" textColor="#666666" marginTop="8"/>' +
-    '    <input id="friends" height="130" gravity="top" bg="#ffffff" marginTop="4"/>' +
-    '    <text text="消息模板（每行一条，随机发送，支持 {昵称}）" textSize="13sp" textColor="#666666" marginTop="10"/>' +
-    '    <input id="templates" height="110" gravity="top" bg="#ffffff" marginTop="4"/>' +
+    '    <text text="账号与好友（多账号：账号昵称&gt;好友1,好友2 每行一个；单账号：直接每行一个好友昵称）" textSize="12sp" textColor="#666666" marginTop="8"/>' +
+    '    <input id="groups" height="150" gravity="top" bg="#ffffff" marginTop="4"/>' +
+    '    <text text="消息模板（每行一条，随机发送，支持 {昵称}，所有账号共用）" textSize="13sp" textColor="#666666" marginTop="10"/>' +
+    '    <input id="templates" height="100" gravity="top" bg="#ffffff" marginTop="4"/>' +
     '    <horizontal margin="0" marginTop="10">' +
     '      <vertical layout_weight="1"><text text="开始小时(0-23)" textSize="13sp" textColor="#666666"/><input id="startHour" inputType="number" bg="#ffffff"/></vertical>' +
     '      <vertical layout_weight="1" marginLeft="8"><text text="结束小时(1-24)" textSize="13sp" textColor="#666666"/><input id="endHour" inputType="number" bg="#ffffff"/></vertical>' +
@@ -29,8 +30,8 @@ ui.layout(
     '      <button id="runBtn" text="立即执行一次" style="Widget.AppCompat.Button.Colored" layout_weight="1" marginLeft="8"/>' +
     '    </horizontal>' +
     '    <text text="运行日志" textSize="13sp" textColor="#666666" marginTop="14"/>' +
-    '    <input id="logBox" height="200" gravity="top" bg="#101826" color="#cbd5e1" textSize="11sp" enabled="false" marginTop="4"/>' +
-    '    <text text="仅供学习交流与个人社交辅助，请勿用于营销或骚扰，账号风险自担。" textSize="11sp" textColor="#999999" marginTop="10" gravity="center"/>' +
+    '    <input id="logBox" height="180" gravity="top" bg="#101826" color="#cbd5e1" textSize="11sp" enabled="false" marginTop="4"/>' +
+    '    <text text="多账号需先在抖音APP内登录并添加（我-设置-切换账号-添加账号）。仅供学习交流，勿用于营销，账号风险自担。" textSize="11sp" textColor="#999999" marginTop="10" gravity="center"/>' +
     '  </vertical>' +
     '</scroll>'
 );
@@ -41,7 +42,7 @@ var LOG_LINES = [];
 
 var DEFAULT_CFG = {
     enabled: true,
-    friends: [],
+    accountLines: [],
     templates: [
         "早呀~ 冒个泡",
         "在吗？来续一下小火苗",
@@ -56,6 +57,46 @@ var DEFAULT_CFG = {
 
 function pad(n) { return n < 10 ? "0" + n : "" + n; }
 
+function trimStr(s) { return String(s).replace(/^\s+|\s+$/g, ""); }
+
+function splitLines(s) {
+    var arr = String(s).split("\n");
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+        var t = trimStr(arr[i]);
+        if (t) out.push(t);
+    }
+    return out;
+}
+
+function splitNames(s) {
+    var arr = String(s).split(/[，,、]/);
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+        var t = trimStr(arr[i]);
+        if (t) out.push(t);
+    }
+    return out;
+}
+
+function parseGroups(lines) {
+    var groups = [];
+    for (var i = 0; i < lines.length; i++) {
+        var line = trimStr(lines[i]);
+        if (!line || line.charAt(0) === "#") continue;
+        var idx = line.indexOf(">");
+        if (idx < 0) idx = line.indexOf("＞");
+        if (idx < 0) {
+            groups.push({ account: "", friends: splitNames(line) });
+        } else {
+            var acc = trimStr(line.substring(0, idx));
+            var frs = splitNames(line.substring(idx + 1));
+            if (acc && frs.length) groups.push({ account: acc, friends: frs });
+        }
+    }
+    return groups;
+}
+
 function loadCfg() {
     var cfg = {};
     for (var k in DEFAULT_CFG) cfg[k] = DEFAULT_CFG[k];
@@ -66,12 +107,15 @@ function loadCfg() {
             for (var k2 in saved) cfg[k2] = saved[k2];
         } catch (e) {}
     }
+    if ((!cfg.accountLines || !cfg.accountLines.length) && cfg.friends && cfg.friends.length) {
+        cfg.accountLines = cfg.friends.slice();
+    }
     return cfg;
 }
 
 function fillUi() {
     var cfg = loadCfg();
-    ui.friends.setText(cfg.friends.join("\n"));
+    ui.groups.setText((cfg.accountLines || []).join("\n"));
     ui.templates.setText(cfg.templates.join("\n"));
     ui.startHour.setText(String(cfg.startHour));
     ui.endHour.setText(String(cfg.endHour));
@@ -82,18 +126,9 @@ function fillUi() {
 
 function cfgFromUi() {
     var cfg = loadCfg();
-    var lines = function (s) {
-        var arr = String(s).split("\n");
-        var out = [];
-        for (var i = 0; i < arr.length; i++) {
-            var t = arr[i].replace(/^\s+|\s+$/g, "");
-            if (t) out.push(t);
-        }
-        return out;
-    };
-    var friends = lines(ui.friends.getText());
-    var tpls = lines(ui.templates.getText());
-    if (friends.length) cfg.friends = friends;
+    var gl = splitLines(ui.groups.getText());
+    if (gl.length) cfg.accountLines = gl;
+    var tpls = splitLines(ui.templates.getText());
     if (tpls.length) cfg.templates = tpls;
     var num = function (v, d) { var n = parseInt(v); return isNaN(n) ? d : n; };
     cfg.startHour = num(ui.startHour.getText(), cfg.startHour);
@@ -118,18 +153,70 @@ function pickMsg(tpls, name) {
     return tpl.split("{昵称}").join(name);
 }
 
-function getDoneMap(today) {
-    var raw = storage.get("done_" + today, null);
+function getDoneMap(key) {
+    var raw = storage.get("done_" + key, null);
     if (!raw) return {};
     try { return JSON.parse(raw); } catch (e) { return {}; }
 }
 
-function saveDoneMap(today, map) {
-    storage.put("done_" + today, JSON.stringify(map));
+function saveDoneMap(key, map) {
+    storage.put("done_" + key, JSON.stringify(map));
 }
 
 function formatDate(d) {
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+
+function switchAccount(target) {
+    var meTab = text("我").findOne(6000) || desc("我").findOne(3000);
+    if (!meTab) { appendLog("切换账号：未找到「我」入口"); return false; }
+    meTab.click();
+    sleep(random(1500, 2500));
+
+    var menuBtn = desc("菜单").findOne(2000) || desc("设置").findOne(1500) || idContains("menu").findOne(1200);
+    if (menuBtn) { menuBtn.click(); sleep(random(1200, 2000)); }
+
+    var settings = text("设置").findOne(3000);
+    if (!settings) { appendLog("切换账号：未找到「设置」入口"); back(); return false; }
+    settings.click();
+    sleep(random(1500, 2500));
+
+    var entry = text("切换账号").findOne(2500) || textContains("切换账号").findOne(1500);
+    if (!entry) {
+        var sec = text("账号与安全").findOne(2000);
+        if (sec) {
+            sec.click();
+            sleep(random(1200, 2000));
+            entry = text("切换账号").findOne(3000);
+        }
+    }
+    if (!entry) {
+        appendLog("切换账号：未找到「切换账号」入口（请核对你抖音版本的路径）");
+        back();
+        back();
+        return false;
+    }
+    entry.click();
+    sleep(random(1500, 2500));
+
+    var targetItem = textContains(target).findOne(5000);
+    if (!targetItem) {
+        appendLog("切换账号：账号列表中未找到「" + target + "」");
+        back();
+        back();
+        return false;
+    }
+    targetItem.click();
+    sleep(random(3500, 5500));
+
+    var confirmBtn = text("确认").findOne(1200) || text("确定").findOne(800) || text("切换").findOne(800);
+    if (confirmBtn) { confirmBtn.click(); sleep(random(3000, 5000)); }
+
+    back();
+    sleep(random(1000, 1800));
+    var verified = textContains(target).findOnce() !== null;
+    appendLog("切换账号 → " + target + (verified ? " ✔" : "（已执行，未校验到昵称）"));
+    return true;
 }
 
 function sendToOne(name, msg) {
@@ -180,23 +267,40 @@ function runAll(manual) {
     busy = true;
     try {
         var cfg = manual ? cfgFromUi() : loadCfg();
-        if (!cfg.friends.length) { appendLog("好友列表为空"); return; }
+        var groups = parseGroups(cfg.accountLines || []);
+        if (!groups.length) { appendLog("账号与好友列表为空"); return; }
         var today = formatDate(new Date());
-        var doneMap = manual ? {} : getDoneMap(today);
-        for (var i = 0; i < cfg.friends.length; i++) {
-            var name = cfg.friends[i];
-            if (!manual && doneMap[name]) { appendLog("跳过（今天已发）：" + name); continue; }
-            var msg = pickMsg(cfg.templates, name);
-            var ok = false;
-            try { ok = sendToOne(name, msg); } catch (e) { appendLog(name + ": 异常 " + e); }
-            appendLog((ok ? "✔ 成功 " : "✘ 失败 ") + name + " -> " + msg);
-            if (ok) { doneMap[name] = true; saveDoneMap(today, doneMap); }
-            if (i < cfg.friends.length - 1) {
-                var gap = cfg.minGapSec + Math.random() * Math.max(0, cfg.maxGapSec - cfg.minGapSec);
-                sleep(gap * 1000);
+        var multi = groups.length > 1 || (groups[0] && groups[0].account);
+        for (var g = 0; g < groups.length; g++) {
+            var grp = groups[g];
+            var key = today + "|" + (grp.account || "默认");
+            if (grp.account && multi) {
+                appendLog("== 准备切换到账号：" + grp.account);
+                var switched = false;
+                try { switched = switchAccount(grp.account); } catch (e) { appendLog("切换异常：" + e); }
+                if (!switched) { appendLog("账号切换失败，跳过：" + grp.account); continue; }
+            }
+            var doneMap = manual ? {} : getDoneMap(key);
+            for (var i = 0; i < grp.friends.length; i++) {
+                var name = grp.friends[i];
+                if (!manual && doneMap[name]) { appendLog("跳过（今天已发）：" + name); continue; }
+                var msg = pickMsg(cfg.templates, name);
+                var ok = false;
+                try { ok = sendToOne(name, msg); } catch (e) { appendLog(name + ": 异常 " + e); }
+                appendLog((ok ? "✔ 成功 " : "✘ 失败 ") + (grp.account ? "[" + grp.account + "] " : "") + name + " -> " + msg);
+                if (ok) { doneMap[name] = true; saveDoneMap(key, doneMap); }
+                if (i < grp.friends.length - 1) {
+                    var gap = cfg.minGapSec + Math.random() * Math.max(0, cfg.maxGapSec - cfg.minGapSec);
+                    sleep(gap * 1000);
+                }
+            }
+            if (g < groups.length - 1) {
+                sleep(random(30000, 60000));
             }
         }
         appendLog("本轮执行完毕");
+    } catch (e) {
+        appendLog("执行异常：" + e);
     } finally {
         busy = false;
     }
@@ -204,7 +308,8 @@ function runAll(manual) {
 
 function tick() {
     var cfg = loadCfg();
-    if (!cfg.enabled || !cfg.friends.length) return;
+    var groups = parseGroups(cfg.accountLines || []);
+    if (!cfg.enabled || !groups.length) return;
     var d = new Date();
     var today = formatDate(d);
     var planKey = "plan_" + today;
@@ -216,8 +321,8 @@ function tick() {
         storage.put(planKey, String(plan));
     }
     var nowMin = d.getHours() * 60 + d.getMinutes();
-    if (nowMin >= Number(plan) && storage.get("done_" + today, "") !== "yes") {
-        storage.put("done_" + today, "yes");
+    if (nowMin >= Number(plan) && storage.get("done_" + today + "_day", "") !== "yes") {
+        storage.put("done_" + today + "_day", "yes");
         threads.start(function () { runAll(false); });
     }
 }
@@ -230,7 +335,7 @@ if (auto.service == null) {
     ui.saveBtn.on("click", function () {
         var cfg = cfgFromUi();
         storage.put("cfg", JSON.stringify(cfg));
-        toast("配置已保存：" + cfg.friends.length + " 位好友");
+        toast("配置已保存");
         appendLog("配置已保存");
     });
     ui.runBtn.on("click", function () {
