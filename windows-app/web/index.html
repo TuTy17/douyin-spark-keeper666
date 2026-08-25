@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>火花守护者 · 抖音好友火花自动续燃</title>
+<style>
+:root{
+  --accent:#fe2c55; --accent2:#25f4ee;
+  --bg:#f5f6fa; --card:#ffffff; --text:#1c1e26; --muted:#8a8f9d;
+  --line:#eceef3; --ok:#16a34a; --warn:#d97706; --busy:#2563eb; --err:#dc2626;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 28px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px}
+.flame{font-size:38px;line-height:1;filter:drop-shadow(0 2px 6px rgba(254,44,85,.45))}
+.brand h1{font-size:20px;letter-spacing:.5px}
+.brand p{font-size:12px;color:var(--muted);margin-top:2px}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+button{border:none;border-radius:999px;padding:9px 20px;font-size:13.5px;cursor:pointer;transition:.15s;font-family:inherit}
+button.primary{background:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.08)}
+button.ghost{background:#fff;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:#c9cedb}
+button.danger{background:#fee2e2;color:var(--err)}
+button.danger:hover{background:#fecaca}
+button:disabled{opacity:.45;cursor:not-allowed}
+.pill{font-size:12.5px;padding:7px 14px;border-radius:999px;font-weight:500}
+.pill.idle{background:#eef2ff;color:var(--busy)}
+.pill.busy{background:#dcfce7;color:var(--ok);animation:pulse 1.6s infinite}
+.pill.warn{background:#fef3c7;color:var(--warn)}
+@keyframes pulse{50%{opacity:.65}}
+.banner{margin:14px 28px 0;padding:12px 18px;border-radius:12px;background:#fef9c3;color:#854d0e;font-size:13.5px}
+.banner.hidden{display:none}
+nav{display:flex;gap:6px;padding:16px 28px 0;max-width:1000px;margin:0 auto;width:100%}
+.tab{background:transparent;color:var(--muted);padding:10px 18px;border-radius:12px 12px 0 0;font-size:14px}
+.tab.active{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 -2px 8px rgba(0,0,0,.03)}
+main{max-width:1000px;margin:0 auto;padding:0 28px 40px;width:100%}
+.panel{display:none}
+.panel.active{display:block}
+.card{background:var(--card);border-radius:16px;padding:22px;margin-top:14px;box-shadow:0 2px 12px rgba(15,23,42,.05)}
+.card h2{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.card h2::before{content:"";width:4px;height:16px;border-radius:2px;background:var(--accent)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row.spread{justify-content:space-between}
+input[type=text],input[type=number],textarea,select{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13.5px;outline:none;font-family:inherit;background:#fafbfd}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+#fName{flex:1;min-width:200px}
+#fNote{width:200px}
+select#accSel{min-width:230px;padding:9px 14px;font-weight:600}
+.acc-info{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.9}
+.acc-info b{color:var(--text)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:var(--muted);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line)}
+tr:hover td{background:#fafafc}
+.tag{font-size:12px;padding:3px 10px;border-radius:999px}
+.tag.ok{background:#dcfce7;color:var(--ok)}
+.tag.err{background:#fee2e2;color:var(--err)}
+.tag.none{background:#f1f5f9;color:var(--muted)}
+.tag.dis{background:#fef3c7;color:var(--warn)}
+.iconbtn{background:none;color:var(--muted);padding:6px 10px}
+.iconbtn:hover{color:var(--err)}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:14px}
+.grid3 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+.grid3 input{width:100%}
+.static span{color:var(--text);font-weight:600;font-size:14px;padding-top:8px;display:inline-block}
+.switch-row{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:10px 0;cursor:pointer}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.hint{font-size:12.5px;color:var(--muted);margin:8px 0 14px;line-height:1.7}
+textarea{width:100%;resize:vertical;line-height:1.8}
+.pair{display:flex;gap:8px}
+.pair input{flex:1}
+pre#logBox{background:#0f172a;color:#cbd5e1;border-radius:12px;padding:16px;font-size:12.5px;line-height:1.75;max-height:480px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:Consolas,"Courier New",monospace}
+.empty{padding:30px;text-align:center;color:var(--muted);font-size:13.5px}
+footer{text-align:center;font-size:12px;color:var(--muted);padding:10px 20px 30px;line-height:1.8}
+.toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%) translateY(20px);background:#1c1e26;color:#fff;padding:11px 24px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:80vw}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.ok{background:#111827}.toast.err{background:var(--err)}
+@media (max-width:640px){header{padding:14px}main,nav{padding-left:14px;padding-right:14px}.banner{margin:10px 14px 0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="flame">🔥</span>
+    <div><h1>火花守护者</h1><p>抖音好友火花自动续燃 · 多账号 · 本地运行</p></div>
+  </div>
+  <div class="actions">
+    <span id="statusPill" class="pill idle">加载中…</span>
+    <button id="btnRun" class="primary">立即执行</button>
+    <button id="btnStop" class="danger" disabled>停止</button>
+  </div>
+</header>
+
+<div id="banner" class="banner hidden"></div>
+
+<nav>
+  <button class="tab active" data-tab="friends">👥 账号与好友</button>
+  <button class="tab" data-tab="settings">⏰ 定时与行为</button>
+  <button class="tab" data-tab="msgs">💬 消息模板</button>
+  <button class="tab" data-tab="logs">📋 运行日志</button>
+</nav>
+
+<main>
+<section id="tab-friends" class="panel active">
+  <div class="card">
+    <h2>账号管理</h2>
+    <div class="row">
+      <select id="accSel"></select>
+      <button id="btnAccAdd" class="ghost">＋ 添加账号</button>
+      <button id="btnAccLogin" class="ghost">扫码登录此账号</button>
+      <button id="btnAccToggle" class="ghost">启用 / 停用</button>
+      <button id="btnAccDel" class="danger">删除账号</button>
+    </div>
+    <div id="accInfo" class="acc-info"></div>
+  </div>
+  <div class="card">
+    <h2>为当前账号添加好友</h2>
+    <div class="row">
+      <input type="text" id="fName" placeholder="抖音昵称（需与消息列表里显示的名字一致）">
+      <input type="text" id="fNote" placeholder="备注（可选）">
+      <button id="btnAdd" class="primary">＋ 添加</button>
+    </div>
+    <p class="hint">火花需要双方当天互发消息才会续上，本工具只负责你这一侧按时发送；请确认对方也会回复你。不同账号各自维护独立的好友名单。</p>
+  </div>
+  <div class="card">
+    <h2>好友列表</h2>
+    <div id="friendWrap"><div class="empty">暂无好友，先在上方添加吧</div></div>
+  </div>
+</section>
+
+<section id="tab-settings" class="panel">
+  <div class="card">
+    <h2>每日定时</h2>
+    <label class="switch-row"><input type="checkbox" id="schEnabled"> 开启每日自动续火花（依次执行所有启用的账号）</label>
+    <div class="grid3">
+      <label>开始小时（0-23）<input type="number" id="schStart" min="0" max="23"></label>
+      <label>结束小时（1-24）<input type="number" id="schEnd" min="1" max="24"></label>
+      <label class="static">下次自动执行<span id="nextRun">-</span></label>
+    </div>
+    <p class="hint">系统会在时间窗口内随机挑选一个时刻执行（每天不同），避免固定时间触发平台风控。</p>
+  </div>
+  <div class="card">
+    <h2>拟人行为参数</h2>
+    <div class="grid3">
+      <label>好友间隔最小（秒）<input type="number" id="gapMin" min="10"></label>
+      <label>好友间隔最大（秒）<input type="number" id="gapMax" min="20"></label>
+      <label>打字速度区间（毫秒/字）<div class="pair"><input type="number" id="tMin"><input type="number" id="tMax"></div></label>
+    </div>
+    <label class="switch-row"><input type="checkbox" id="headless"> 无头模式（隐藏浏览器窗口；特征更明显、风控风险更高，不建议开启）</label>
+    <button id="btnSaveSettings" class="primary">保存设置</button>
+  </div>
+</section>
+
+<section id="tab-msgs" class="panel">
+  <div class="card">
+    <h2>消息模板（每行一条，发送时随机挑选；所有账号共用）</h2>
+    <textarea id="tplBox" rows="9"></textarea>
+    <p class="hint">支持占位符 {昵称}。建议准备 5 条以上口语化、各不相同的短句，内容越自然越好，避免广告词和链接。</p>
+    <button id="btnSaveTpl" class="primary">保存模板</button>
+  </div>
+</section>
+
+<section id="tab-logs" class="panel">
+  <div class="card">
+    <div class="row spread">
+      <h2>运行日志（实时）</h2>
+      <label class="switch-row" style="margin:0"><input type="checkbox" id="autoScroll" checked> 自动滚动到底部</label>
+    </div>
+    <pre id="logBox">暂无日志</pre>
+  </div>
+</section>
+</main>
+
+<footer>
+  ⚠️ 本项目仅供学习交流与个人社交辅助使用，请勿用于营销、群发或任何骚扰场景。<br>
+  自动化操作可能违反《抖音用户服务协议》，请控制频率、珍惜账号，使用产生的一切风险由使用者自行承担。
+</footer>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let st = null;
+let cur = Number(localStorage.getItem("curAcc") || 0);
+
+function toast(msg, ok = true) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "toast show " + (ok ? "ok" : "err");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = "toast", 3000);
+}
+
+async function jget(url) { const r = await fetch(url); return r.json(); }
+async function jsend(url, body, method = "POST") {
+  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? null : JSON.stringify(body) });
+  return r.json();
+}
+
+function curAcc() { return (st.accounts || []).find(a => a.id === cur); }
+
+function renderStatus() {
+  const run = st.run || {};
+  const pill = $("#statusPill");
+  $("#btnRun").disabled = run.running || run.login_pending;
+  $("#btnStop").disabled = !(run.running || run.login_pending);
+  $("#btnAccLogin").disabled = run.running || run.login_pending;
+  if (run.login_pending) {
+    pill.className = "pill warn";
+    pill.textContent = run.login_message || "等待扫码…";
+  } else if (run.running) {
+    pill.className = "pill busy";
+    pill.textContent = `执行中·${run.current_account || ""} ${run.index}/${run.total}（账号 ${run.account_index}/${run.account_total}）`;
+  } else {
+    pill.className = "pill idle";
+    pill.textContent = (st.next_run && st.config?.schedule?.enabled)
+      ? `空闲 · 下次执行 ${st.next_run.slice(5, 16).replace("T", " ")}` : "空闲（每日定时未开启）";
+  }
+  const banner = $("#banner");
+  if (run.login_pending && /扫码|浏览器|打开/.test(run.login_message || "")) {
+    banner.textContent = "已在本地弹出 Chrome 窗口，请用对应账号的抖音 APP 扫码登录（5 分钟内有效），成功后本页面会自动就绪。";
+    banner.classList.remove("hidden");
+  } else banner.classList.add("hidden");
+  $("#nextRun").textContent = st.next_run ? st.next_run.slice(5, 16).replace("T", " ") : "未设定";
+}
+
+function renderAccounts() {
+  const list = st.accounts || [];
+  if (!list.some(a => a.id === cur)) cur = list.length ? list[0].id : 0;
+  const sel = $("#accSel");
+  sel.innerHTML = "";
+  for (const a of list) {
+    const opt = document.createElement("option");
+    opt.value = a.id;
+    const en = a.enabled ? "" : "（已停用）";
+    opt.textContent = `${a.name}${en} · ${(a.friends || []).length} 位好友`;
+    if (a.id === cur) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  localStorage.setItem("curAcc", cur);
+  const a = curAcc();
+  $("#accInfo").innerHTML = a
+    ? `上次运行：<b>${esc(a.last_run || "从未")}</b> · 状态：<b>${esc(a.last_status || "-")}</b><br>每个账号使用独立浏览器配置（登录态互不影响），新账号首次使用请点【扫码登录此账号】，之后无需再扫码。`
+    : "";
+}
+
+function renderFriends() {
+  const a = curAcc();
+  const list = a ? (a.friends || []) : [];
+  const wrap = $("#friendWrap");
+  if (!a) { wrap.innerHTML = '<div class="empty">请先添加账号</div>'; return; }
+  if (!list.length) { wrap.innerHTML = '<div class="empty">该账号暂无好友，先在上方添加吧</div>'; return; }
+  let html = `<table><thead><tr><th>启用</th><th>昵称</th><th>备注</th><th>上次成功</th><th>最近状态</th><th></th></tr></thead><tbody>`;
+  for (const f of list) {
+    const tagCls = f.last_status === "成功" ? "ok" : (f.last_status ? "err" : "none");
+    const dis = f.enabled ? "" : '<span class="tag dis">已停用</span> ';
+    html += `<tr>
+      <td><input type="checkbox" ${f.enabled ? "checked" : ""} onchange="toggleFriend(${f.id}, this.checked)"></td>
+      <td style="font-weight:600">${dis}${esc(f.name)}</td>
+      <td>${esc(f.note || "-")}</td>
+      <td>${f.last_sent || "-"}</td>
+      <td><span class="tag ${tagCls}">${esc(f.last_status || "从未执行")}</span></td>
+      <td><button class="iconbtn" onclick="delFriend(${f.id})">删除</button></td>
+    </tr>`;
+  }
+  wrap.innerHTML = html + "</tbody></table>";
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function fillForms() {
+  const c = st.config || {};
+  $("#schEnabled").checked = !!c.schedule?.enabled;
+  $("#schStart").value = c.schedule?.start_hour ?? 9;
+  $("#schEnd").value = c.schedule?.end_hour ?? 21;
+  $("#gapMin").value = c.behavior?.min_gap_seconds ?? 45;
+  $("#gapMax").value = c.behavior?.max_gap_seconds ?? 180;
+  $("#tMin").value = c.behavior?.type_min_ms ?? 50;
+  $("#tMax").value = c.behavior?.type_max_ms ?? 200;
+  $("#headless").checked = !!c.browser?.headless;
+  $("#tplBox").value = (c.messages || []).join("\n");
+}
+
+async function refreshState() {
+  try { st = await jget("/api/state"); renderStatus(); renderAccounts(); renderFriends(); } catch (e) {}
+}
+
+async function refreshLogs() {
+  try {
+    const d = await jget("/api/logs?n=300");
+    const box = $("#logBox");
+    box.textContent = d.lines.length ? d.lines.join("\n") : "暂无日志";
+    if ($("#autoScroll").checked) box.scrollTop = box.scrollHeight;
+  } catch (e) {}
+}
+
+window.toggleFriend = async (fid, enabled) => {
+  const r = await jsend(`/api/accounts/${cur}/friends/${fid}`, { enabled }, "PUT");
+  st.accounts = r.accounts; renderFriends(); toast(r.ok ? "已更新" : r.msg, r.ok);
+};
+window.delFriend = async (fid) => {
+  if (!confirm("确定删除该好友？")) return;
+  const r = await jsend(`/api/accounts/${cur}/friends/${fid}`, null, "DELETE");
+  st.accounts = r.accounts; renderAccounts(); renderFriends(); toast("已删除");
+};
+
+document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  btn.classList.add("active");
+  $("#tab-" + btn.dataset.tab).classList.add("active");
+}));
+
+$("#accSel").addEventListener("change", e => { cur = Number(e.target.value); localStorage.setItem("curAcc", cur); renderAccounts(); renderFriends(); });
+
+$("#btnAccAdd").addEventListener("click", async () => {
+  const name = prompt("给新账号起个备注名：", "账号" + ((st.accounts || []).length + 1));
+  if (name === null) return;
+  const r = await jsend("/api/accounts", { name: name.trim() });
+  st.accounts = r.accounts; cur = r.accounts[r.accounts.length - 1].id;
+  renderAccounts(); renderFriends();
+  toast(r.msg + "，下一步请点【扫码登录此账号】", r.ok);
+});
+
+$("#btnAccLogin").addEventListener("click", async () => {
+  if (!cur) return toast("请先添加账号", false);
+  const r = await jsend("/api/login", { account_id: cur });
+  toast(r.msg, r.ok);
+});
+
+$("#btnAccToggle").addEventListener("click", async () => {
+  const a = curAcc();
+  if (!a) return;
+  const r = await jsend("/api/accounts/" + cur, { enabled: !a.enabled }, "PUT");
+  st.accounts = r.accounts; renderAccounts(); toast(r.ok ? (!a.enabled ? "已启用" : "已停用") : r.msg, r.ok);
+});
+
+$("#btnAccDel").addEventListener("click", async () => {
+  if ((st.accounts || []).length <= 1) return toast("至少保留一个账号", false);
+  const a = curAcc();
+  if (!confirm(`确定删除账号「${a.name}」？其好友名单将一并删除（登录文件保留）。`)) return;
+  const r = await jsend("/api/accounts/" + cur, null, "DELETE");
+  st.accounts = r.accounts; cur = r.accounts[0].id;
+  renderAccounts(); renderFriends(); toast(r.msg, r.ok);
+});
+
+$("#btnAdd").addEventListener("click", async () => {
+  const name = $("#fName").value.trim();
+  if (!name) return toast("请输入好友昵称", false);
+  const r = await jsend(`/api/accounts/${cur}/friends`, { name, note: $("#fNote").value.trim() });
+  if (r.ok) { st.accounts = r.accounts; renderAccounts(); renderFriends(); $("#fName").value = ""; $("#fNote").value = ""; }
+  toast(r.msg || (r.ok ? "已添加" : "失败"), r.ok);
+});
+
+$("#btnSaveSettings").addEventListener("click", async () => {
+  const num = (v, d) => { const n = parseInt(v); return isNaN(n) ? d : n; };
+  const r = await jsend("/api/config", {
+    schedule: { enabled: $("#schEnabled").checked, start_hour: num($("#schStart").value, 9), end_hour: num($("#schEnd").value, 21) },
+    behavior: { min_gap_seconds: num($("#gapMin").value, 45), max_gap_seconds: num($("#gapMax").value, 180), type_min_ms: num($("#tMin").value, 50), type_max_ms: num($("#tMax").value, 200) },
+    browser: { headless: $("#headless").checked },
+  });
+  st.config = r.config; fillForms();
+  if (!r.config.schedule.enabled) $("#schEnabled").checked = false;
+  toast("设置已保存，调度已更新");
+});
+
+$("#btnSaveTpl").addEventListener("click", async () => {
+  const lines = $("#tplBox").value.split("\n").map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return toast("至少保留一条模板", false);
+  const r = await jsend("/api/config", { messages: lines });
+  st.config = r.config; fillForms(); toast("模板已保存（共 " + lines.length + " 条）");
+});
+
+$("#btnRun").addEventListener("click", async () => {
+  const r = await jsend("/api/run", { force: true, only_pending: true });
+  toast(r.msg, r.ok);
+});
+$("#btnStop").addEventListener("click", async () => {
+  const r = await jsend("/api/stop");
+  toast(r.msg);
+});
+
+refreshState().then(fillForms);
+refreshLogs();
+setInterval(refreshState, 3000);
+setInterval(refreshLogs, 5000);
+</script>
+</body>
+</html>
